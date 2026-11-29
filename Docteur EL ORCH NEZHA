@@ -1,0 +1,149 @@
+
+/* معلومات العيادة: املئي القيم بين علامتي التنصيص */
+const CLINIC = {
+  address: "Immeuble H4, 1er étage, avenue Mohamed Arrifaai, Hay Massira 1 Dakhla",
+  hours: "",
+  phone: ["05 28 93 67 67", "05 28 93 68 68", "06 61 62 81 36"],
+  whatsapp: "",   // بالصيغة الدولية دون + أو مسافات، تبدأ بـ 212
+  mapUrl: "https://www.google.com/maps/search/?api=1&query=Docteur%20EL%20ORCH%20NEZHA%20Dakhla&query_place_id=ChIJ363RhudJIgwRyVZ8h-EKMko",
+  facebook: "",
+  instagram: ""
+};
+ 
+(function(){
+  const $ = id => document.getElementById(id);
+ 
+  document.querySelectorAll("[data-info]").forEach(el => {
+    const key = el.dataset.info, v = CLINIC[key];
+    el.textContent = v || "يُضاف لاحقاً";
+    if (!v) el.className = "pending";
+    else if (key === "address") {
+      const b = document.createElement("bdi");
+      b.dir = "ltr"; b.lang = "fr"; b.textContent = v;
+      el.replaceChildren(b);
+    }
+    else if (key === "phone") {
+      el.replaceChildren(...v.map(number => {
+        const line = document.createElement("div"), a = document.createElement("a");
+        a.href = "tel:" + number.replace(/\s/g, ""); a.textContent = number; a.dir = "ltr";
+        line.append(a);
+        return line;
+      }));
+    }
+  });
+  let socialShown = false;
+  document.querySelectorAll("[data-link]").forEach(el => {
+    const key = el.dataset.link, v = CLINIC[key];
+    if (/^https:\/\//.test(v)) {
+      const a = document.createElement("a");
+      a.href = v; a.target = "_blank"; a.rel = "noopener"; a.textContent = el.dataset.text;
+      el.replaceChildren(a);
+      if (key !== "mapUrl") socialShown = true;
+    } else if (key === "mapUrl") { el.textContent = "يُضاف لاحقاً"; el.className = "pending"; }
+  });
+  if (!socialShown) {
+    const el = document.querySelector('[data-link="facebook"]');
+    el.textContent = "تُضاف لاحقاً"; el.className = "pending";
+  }
+ 
+  const nav = $("nav"), menu = $("menuBtn");
+  const setMenu = open => {
+    nav.classList.toggle("open", open);
+    menu.setAttribute("aria-expanded", open);
+    menu.setAttribute("aria-label", I18N.t(open ? "إغلاق القائمة" : "فتح القائمة"));
+  };
+  menu.addEventListener("click", () => setMenu(!nav.classList.contains("open")));
+  nav.addEventListener("click", e => { if (e.target.closest("a")) setMenu(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
+ 
+  document.querySelectorAll("[data-visit]").forEach(a =>
+    a.addEventListener("click", () => { $("visit").value = a.dataset.visit; $("result").hidden = true; }));
+ 
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  $("date").min = today();
+ 
+  const rules = {
+    name:  v => v.length >= 3 ? "" : "اكتبي الاسم الكامل.",
+    phone: v => /^\+?\d{9,15}$/.test(v.replace(/[\s.\-()]/g, "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c))) ? "" : "اكتبي رقم هاتف صحيحاً من 9 أرقام على الأقل.",
+    email: v => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? "" : "تحققي من صيغة البريد الإلكتروني.",
+    visit: v => v ? "" : "اختاري نوع الزيارة.",
+    date:  v => !v ? "اختاري اليوم المفضل." : v < today() ? "اختاري اليوم أو تاريخاً لاحقاً." : ""
+  };
+  const check = id => {
+    const msg = rules[id]($(id).value.trim());
+    $("e-" + id).textContent = I18N.t(msg);
+    $(id).setAttribute("aria-invalid", !!msg);
+    return !msg;
+  };
+  Object.keys(rules).forEach(id => $(id).addEventListener("change", () => {
+    if ($(id).getAttribute("aria-invalid") === "true") check(id);
+  }));
+  $("form").addEventListener("input", () => { $("result").hidden = true; });
+ 
+  $("form").addEventListener("submit", e => {
+    e.preventDefault();
+    const bad = Object.keys(rules).filter(id => !check(id));
+    if (bad.length) { $("result").hidden = true; $(bad[0]).focus(); return; }
+    const val = id => $(id).value.trim();
+    const T = I18N.t, chosen = id => $(id).selectedOptions[0].textContent;
+    const line = (label, value) => T(label) + " " + value;
+    const lines = [
+      T("طلب موعد: عيادة الدكتورة نزهة الأورش"),
+      line("الاسم:", val("name")),
+      line("الهاتف:", val("phone")),
+      val("email") && line("البريد:", val("email")),
+      line("نوع الزيارة:", chosen("visit")),
+      line("اليوم المفضل:", val("date").split("-").reverse().join("/")),
+      line("الوقت المفضل:", chosen("time")),
+      val("notes") && line("ملاحظات:", val("notes"))
+    ].filter(Boolean).join("\n");
+    $("summary").textContent = lines;
+    const number = CLINIC.whatsapp.replace(/\D/g, "");
+    $("wa").hidden = !number;
+    if (number) $("wa").href = "https://wa.me/" + number + "?text=" + encodeURIComponent(lines);
+    $("resultTitle").textContent = T(number ? "طلبك جاهز للإرسال" : "لم يُرسل الطلب بعد");
+    $("resultNote").textContent = T(number
+      ? "أرسلي الرسالة عبر واتساب. لا يصل الطلب إلى العيادة قبل إرسالها."
+      : "الإرسال الإلكتروني غير مفعّل حالياً. اتصلي بالاستقبال على أحد أرقام العيادة، أو انسخي النص وأرسليه إليه.");
+    $("copyState").textContent = "";
+    $("result").hidden = false;
+    $("resultTitle").focus();
+  });
+ 
+  $("copy").addEventListener("click", () => {
+    const fallback = () => {
+      const r = document.createRange(); r.selectNodeContents($("summary"));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      $("copyState").textContent = I18N.t("تم تحديد النص. انسخيه من قائمة الجهاز.");
+    };
+    if (!navigator.clipboard) return fallback();
+    navigator.clipboard.writeText($("summary").textContent)
+      .then(() => { $("copyState").textContent = I18N.t("تم نسخ النص."); }, fallback);
+  });
+ 
+  const root = document.documentElement, darkQuery = matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => root.dataset.theme ? root.dataset.theme === "dark" : darkQuery.matches;
+  const paintTheme = () => {
+    const button = $("themeBtn"), label = I18N.t(isDark() ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن");
+    button.dataset.mode = isDark() ? "dark" : "light";
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  };
+  $("themeBtn").addEventListener("click", () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+    paintTheme();
+  });
+  darkQuery.addEventListener("change", paintTheme);
+  new MutationObserver(paintTheme).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+ 
+  const setLanguage = next => {
+    I18N.apply(next);
+    paintTheme();
+    setMenu(false);
+    $("result").hidden = true;
+    Object.keys(rules).forEach(id => { if ($(id).getAttribute("aria-invalid") === "true") check(id); });
+  };
+  document.querySelectorAll("[data-lang]").forEach(b =>
+    b.addEventListener("click", () => { setLanguage(b.dataset.lang); I18N.remember(); }));
+  setLanguage(I18N.saved());
